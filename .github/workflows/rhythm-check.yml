@@ -18,7 +18,7 @@ jobs:
           const assert=require('node:assert/strict');
           const url='https://knightayj52.github.io/rhythm-island/';
           (async()=>{
-            const browser=await chromium.launch({channel:'chrome',headless:true});
+            const browser=await chromium.launch({channel:'chrome',headless:true,args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
             try{
             const errors=[];
             async function visit(width,height){
@@ -52,11 +52,16 @@ jobs:
             const arrow=p.locator('.note').first();
             await p.waitForFunction(()=>{const a=document.querySelector('.note'),r=document.querySelector('.railLine');if(!a||!r)return false;let b=a.getBoundingClientRect();return b.y+b.height/2-r.getBoundingClientRect().top<20});
             await p.locator('[data-pad="0"]').tap();
-            console.log('score after first note',await p.locator('#points').innerText());
+            console.log('score after first note',await p.locator('#points').innerText());assert.ok(Number(await p.locator('#points').innerText())>0);
             await p.getByText('평균 시차',{exact:false}).first().waitFor({timeout:35000});
             console.log('dance results',await p.locator('.statline').innerText());
             await click(p,'stats');await p.locator('.report').waitFor();await click(p,'home');await p.reload();
             await click(p,'stats');await p.locator('.report').waitFor();console.log('persistence OK');await click(p,'home');
+            await click(p,'go2');await click(p,'mic');
+            await p.locator('[data-act="cancel"]').waitFor();
+            await p.locator('#meter').waitFor({timeout:14000});console.log('Synthetic microphone active');
+            await p.locator('[data-act="cancel"]').waitFor({state:'detached',timeout:10000});
+            await click(p,'home');
             const student=await visit(768,1024);
             await click(p,'room');await click(p,'teach');
             const code=await p.locator('.code').textContent();
@@ -69,11 +74,24 @@ jobs:
             if(active){
               await p.locator('#subject').selectOption('1');await click(p,'assign');
               await student.getByText('댄스 파도 시작').waitFor();console.log('live class OK');
-            }else console.log('::warning::Live connection unavailable in the test network');
+              await p.locator('#subject').selectOption('2');await click(p,'assign');
+              await student.getByText('리듬 기차 시작').waitFor();await click(student,'task');
+              for(let i=0;i<3;i++){
+                await click(student,'listen');await student.locator('[data-act=ans0]:enabled').waitFor();
+                await click(student,'ans'+i);
+                if(await student.locator('.reward').count())break;
+              }
+              await student.locator('.reward').waitFor();
+              await p.waitForFunction(()=>document.querySelectorAll('#roster tbody tr td')[1]?.textContent==='1');
+              console.log('Teacher live first-star update OK',await p.locator('#roster tbody tr').innerText());
+              await click(student,'home');await click(student,'room');
+            }else throw Error('Live connection not established');
             const dl=student.waitForEvent('download');await click(student,'export');const f=await dl;
             await click(student,'leave');await student.close();
             await p.waitForFunction(()=>document.querySelector('#roster b').textContent==='0명',null,{timeout:5000}).catch(()=>{});
-            await p.locator('#files').setInputFiles(await f.path());await p.locator('#roster tbody tr').first().waitFor();
+            assert.equal(JSON.parse(require('node:fs').readFileSync(await f.path(),'utf8')).stars,1);
+            await p.locator('#files').setInputFiles(await f.path());
+            await p.getByText('1명 반영',{exact:false}).waitFor();console.log('Offline result import OK');await p.locator('#roster tbody tr').first().waitFor();
             console.log('teacher results visible',await p.locator('#roster tbody tr').first().innerText());
             const csv=p.waitForEvent('download');await click(p,'csv');assert.ok((await csv).suggestedFilename().endsWith('.csv'));console.log('CSV OK');
             assert.deepEqual(errors,[]);console.log('Browser tests complete',browser.version());
