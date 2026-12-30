@@ -57,7 +57,7 @@ function render(msg='',extra=''){
  shell(spots[mode],levels()+'<h2 class="maintext">'+t+'</h2><p class="muted">'+tip+'</p><div class="stage" id="stage">'+(extra||(mic?beat(q.p):sceneArt()))+'<div class="message" role="status" id="message">'+(msg||(mic?'타, 티티로 리듬을 읽어 봐요.':'준비되면 소리를 들어 봐요.'))+'</div></div><div class="row" id="act">'+action+'</div>'+(mic||(!heard&&q.alt)?'':answers())+(mode===2?'<div class="row">'+btn(mic?'마이크 없이 듣기 도전':'목소리 모드로','alt','tiny')+'<span class="hint">'+(mic?'소리 크기와 시점만 기기에서 분석해요. 음성은 저장·전송하지 않아요.':'듣기 도전은 목소리를 채점하지 않아요.')+'</span></div>':'')+'<div class="hint">'+(open(mode+2)?names[mode+2]+'와 함께하는 모험': '첫 성공으로 '+names[mode+2]+' 만나기')+' · '+Math.round(60/q.b)+' BPM'+'</div>')
 }
 function result(extra=''){
- if(typeof logTry==='function')logTry(true);stop();passed=true;let first=!cleared(mode),fresh=!data.done[3*mode+level];data.done[3*mode+level]=1;save();
+ stop();passed=true;let first=!cleared(mode),fresh=!data.done[3*mode+level];data.done[3*mode+level]=1;save();if(typeof logTry==='function')logTry(true);
  let finished=total()===9&&fresh,animal=finished?5:mode+2,next=seq(3).find(i=>!data.done[mode*3+i]);
  shell(spots[mode],levels()+'<h2 class="maintext reward">'+(finished?'별 9개! 악단이 완성됐어요':fresh?'성공! 별 하나를 모았어요':'멋지게 다시 해냈어요!')+'</h2><div class="stage"><div class="jump">'+face(animal,88)+'</div><b>'+(first||finished?names[animal]+'가 '+inst[animal]+' 연주를 맡았어요!':names[animal]+'와 리듬을 익혔어요.')+'</b>'+(extra||(mode!==1?beat(question.p):''))+'</div>'+(mode===2&&question.alt?'<p class="hint">듣기 도전 성공 · 목소리는 평가하지 않았어요.</p>':'')+'<div class="row">'+btn('한 번 더','lv'+level,'soft')+btn('자유 합주','go3','green')+btn(next!=null?'다음 단계':'섬으로',next!=null?'lv'+next:'home','primary')+'</div>');if(typeof cheers==='function')cheers()
 }
