@@ -1,0 +1,82 @@
+name: Rhythm Island browser check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/rhythm-check.yml']
+permissions: {}
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Prepare Chrome controller
+        run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - name: Check the public student site
+        run: |
+          node <<'NODE'
+          const { chromium }=require('playwright-core');
+          const assert=require('node:assert/strict');
+          const url='https://knightayj52.github.io/rhythm-island/';
+          (async()=>{
+            const browser=await chromium.launch({channel:'chrome',headless:true});
+            try{
+            const errors=[];
+            async function visit(width,height){
+              const c=await browser.newContext({viewport:{width,height},hasTouch:true});
+              const p=await c.newPage();
+              p.setDefaultTimeout(12000);
+              p.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
+              const r=await p.goto(url,{waitUntil:'networkidle'});
+              assert.equal(r.status(),200);
+              assert.match(await p.title(),/v0.2/);
+              await p.locator('[data-act=dance]').waitFor();
+              assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+              const rects=await p.locator('button').evaluateAll(els=>els.map(el=>{let r=el.getBoundingClientRect();return [el.dataset.act,Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height),el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))]}));
+              console.log('home',width,height,JSON.stringify(rects));
+              assert.ok(rects.every(x=>x[5]));
+              return p;
+            }
+            const click=(p,a)=>p.locator('[data-act="'+a+'"]').tap();
+            const p=await visit(1024,768);
+            await click(p,'go0');await click(p,'listen');
+            await p.locator('[data-act=ans0]:enabled').waitFor();
+            await click(p,'ans0');
+            console.log('train playback and response OK');
+            await click(p,'home');await click(p,'go1');await click(p,'listen');
+            await p.locator('[data-act=ans1]:enabled').waitFor();await click(p,'ans1');console.log('gap playback OK');
+            await click(p,'home');await click(p,'go2');await click(p,'alt');await click(p,'listen');
+            await p.locator('[data-act=ans2]:enabled').waitFor();await click(p,'ans2');console.log('echo fallback OK');
+            await click(p,'home');await click(p,'go3');await click(p,'cell00');await click(p,'play');
+            await p.locator('.step').first().waitFor();await click(p,'play');console.log('band start stop OK');
+            await click(p,'home');await click(p,'dance');await click(p,'way2');await click(p,'startDance');
+            const arrow=p.locator('.note').first();
+            await p.waitForFunction(()=>{const a=document.querySelector('.note'),r=document.querySelector('.railLine');if(!a||!r)return false;let b=a.getBoundingClientRect();return b.y+b.height/2-r.getBoundingClientRect().top<20});
+            await p.locator('[data-pad="0"]').tap();
+            console.log('score after first note',await p.locator('#points').innerText());
+            await p.getByText('평균 시차',{exact:false}).first().waitFor({timeout:35000});
+            console.log('dance results',await p.locator('.statline').innerText());
+            await click(p,'stats');await p.locator('.report').waitFor();await click(p,'home');await p.reload();
+            await click(p,'stats');await p.locator('.report').waitFor();console.log('persistence OK');await click(p,'home');
+            const student=await visit(768,1024);
+            await click(p,'room');await click(p,'teach');
+            const code=await p.locator('.code').textContent();
+            await click(student,'room');await student.locator('#code').fill(code);await student.locator('#num').fill('17');
+            await p.waitForFunction(()=>!document.querySelector('#connection').textContent.includes('연결 중'),null,{timeout:16000}).catch(()=>{});
+            console.log('teacher status',await p.locator('#connection').innerText());
+            await click(student,'join');
+            const active=await p.locator('#roster tbody tr').first().waitFor({timeout:17000}).then(()=>true,()=>false);
+            console.log('student status',await student.locator('#connection').innerText());
+            if(active){
+              await p.locator('#subject').selectOption('1');await click(p,'assign');
+              await student.getByText('댄스 파도 시작').waitFor();console.log('live class OK');
+            }else console.log('::warning::Live connection unavailable in the test network');
+            const dl=student.waitForEvent('download');await click(student,'export');const f=await dl;
+            await click(student,'leave');await student.close();
+            await p.waitForFunction(()=>document.querySelector('#roster b').textContent==='0명',null,{timeout:5000}).catch(()=>{});
+            await p.locator('#files').setInputFiles(await f.path());await p.locator('#roster tbody tr').first().waitFor();
+            console.log('teacher results visible',await p.locator('#roster tbody tr').first().innerText());
+            const csv=p.waitForEvent('download');await click(p,'csv');assert.ok((await csv).suggestedFilename().endsWith('.csv'));console.log('CSV OK');
+            assert.deepEqual(errors,[]);console.log('Browser tests complete',browser.version());
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
